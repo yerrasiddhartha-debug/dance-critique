@@ -41,7 +41,10 @@
   .proj .meta{min-width:0}
   .proj .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .proj .sb{color:var(--muted);font-size:13px;margin-top:2px}
-  .proj .del{min-height:44px;font-size:13px;padding:0 10px;flex:none}
+  .proj .acts{display:flex;flex-direction:column;gap:6px;flex:none}
+  .proj .acts button{min-height:38px;font-size:13px;padding:0 12px}
+  header .ttl{cursor:pointer}
+  header .ttl::after{content:" ✎";color:var(--accent)}
   .install{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:14px 0;font-size:14px;color:var(--muted);display:flex;gap:10px;align-items:flex-start}
   .install span{flex:1}
   .install button{min-height:34px;padding:0 10px;font-size:13px}
@@ -199,6 +202,16 @@
   </div>
 </div>
 
+<!-- rename sheet -->
+<div id="renameSheet" class="sheet hidden">
+  <div class="top"><b>Rename video</b></div>
+  <input id="rnInput" type="text" maxlength="60" placeholder="e.g. Saaya Spring routine, run 3" autocapitalize="sentences">
+  <div class="actions">
+    <button id="rnCancel" class="ghost">Cancel</button>
+    <button id="rnSave" class="primary">Save name</button>
+  </div>
+</div>
+
 <!-- export screen -->
 <div id="exportView" class="full hidden">
   <div class="inner">
@@ -317,9 +330,12 @@ async function renderLibrary(){
     sb.textContent=n+' comment'+(n===1?'':'s')+(p.duration?' · '+fmtDur(p.duration):'')+(p.size?' · '+Math.round(p.size/1048576)+' MB':'')+' · '+new Date(p.updated||p.created).toLocaleDateString(undefined,{month:'short',day:'numeric'});
     meta.append(nm,sb); open.append(thumb,meta);
     open.onclick=()=>openProject(p.id);
+    const acts=document.createElement('div'); acts.className='acts';
+    const ren=document.createElement('button'); ren.className='ghost'; ren.textContent='Rename';
+    ren.onclick=()=>openRename(p);
     const del=document.createElement('button'); del.className='ghost del'; del.textContent='Delete';
     del.onclick=async()=>{ if(!del.dataset.arm){ del.dataset.arm='1'; del.textContent='Tap again'; del.classList.add('danger'); setTimeout(()=>{ del.dataset.arm=''; del.textContent='Delete'; del.classList.remove('danger'); },3000); return; } await LIB.del(p.id); renderLibrary(); };
-    row.append(open,del); box.appendChild(row);
+    acts.append(ren,del); row.append(open,acts); box.appendChild(row);
   }
 }
 
@@ -447,11 +463,28 @@ function renderAll(){ renderMarks(); renderList(); renderExportHint(); updateTim
 
 /* sheet */
 function vvAdjust(){
-  const sh=$('sheet'); if(sh.classList.contains('hidden')) return;
   const vv=window.visualViewport; if(!vv){ return; }
   const off = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  sh.style.bottom = off+'px';
+  for(const id of ['sheet','renameSheet']){ const sh=$(id); if(!sh.classList.contains('hidden')) sh.style.bottom = off+'px'; }
 }
+let renameTarget=null;
+function openRename(meta){
+  renameTarget=meta;
+  $('rnInput').value=(meta.name||'').replace(/\.(mov|mp4|m4v)$/i,'');
+  $('scrim').classList.remove('hidden'); $('renameSheet').classList.remove('hidden'); vvAdjust();
+  setTimeout(()=>{ $('rnInput').focus(); $('rnInput').select(); },60);
+}
+function closeRename(){ $('renameSheet').classList.add('hidden'); $('renameSheet').style.bottom='0'; $('rnInput').blur(); if($('sheet').classList.contains('hidden')) $('scrim').classList.add('hidden'); renameTarget=null; }
+async function saveRename(){
+  const m=renameTarget; if(!m) return;
+  const v=$('rnInput').value.trim();
+  if(v){ m.name=v; m.updated=Date.now(); await LIB.putMeta(m); if(state.proj && state.proj.id===m.id){ state.proj.name=v; $('projTitle').textContent=v; } }
+  closeRename(); if(!$('viewLib').classList.contains('hidden')) renderLibrary();
+}
+$('rnSave').onclick=saveRename;
+$('rnCancel').onclick=closeRename;
+$('rnInput').addEventListener('keydown',(e)=>{ if(e.key==='Enter'){ e.preventDefault(); saveRename(); } });
+$('projTitle').onclick=()=>{ if(state.proj) openRename(state.proj); };
 if(window.visualViewport){ visualViewport.addEventListener('resize',vvAdjust); visualViewport.addEventListener('scroll',vvAdjust); }
 function openSheet(existing){
   pause();
@@ -485,7 +518,7 @@ $('dMinus').onclick=()=>bumpDur(-0.5);
 $('dPlus').onclick=()=>bumpDur(0.5);
 $('bAdd').onclick=()=>openSheet(null);
 $('bCancel').onclick=closeSheet;
-$('scrim').onclick=closeSheet;
+$('scrim').onclick=()=>{ closeSheet(); closeRename(); };
 $('bFinish').onclick=()=>{
   const text=$('txt').value.trim();
   if(!text){ $('txt').focus(); return; }
@@ -554,7 +587,7 @@ $('bExport').onclick=async()=>{
 $('bBackEdit').onclick=$('bErrBack').onclick=()=>{ $('exportView').classList.add('hidden'); $('exVid').pause(); };
 $('bSave').onclick=async()=>{
   const out=state.exported; if(!out) return;
-  const base=((state.proj&&state.proj.name)||'video').replace(/\.[^.]+$/,'').replace(/[^\w\- ]+/g,'').trim()||'video';
+  const base=((state.proj&&state.proj.name)||'video').replace(/\.(mov|mp4|m4v)$/i,'').replace(/[^\w\- ]+/g,'').trim()||'video';
   const filename = base+' critique.mp4';
   const msg=$('saveMsg'); msg.textContent='';
   const good=(t)=>{ msg.innerHTML=''; const sp=document.createElement('span'); sp.className='ok'; sp.textContent=t; msg.appendChild(sp); };
