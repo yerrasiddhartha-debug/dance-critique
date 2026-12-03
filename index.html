@@ -185,7 +185,7 @@
 <div id="sheet" class="sheet hidden">
   <div class="top"><b id="sheetTitle">New comment</b><span id="sheetTime">0:00.0</span></div>
   <textarea id="txt" placeholder="What should they fix or keep doing?" maxlength="400"></textarea>
-  <div class="microw"><div class="hintm" id="micHint"></div><button id="bMic" class="mic ghost" type="button">🎤 Dictate</button></div>
+  <div class="microw"><div class="hintm" id="micHint">Tip: tap the 🎤 on your keyboard to dictate.</div></div>
   <div class="two">
     <div><label for="cnt">8-count (optional, not in video)</label><input id="cnt" type="text" placeholder="e.g. 3-4" maxlength="20"></div>
     <div><label>Pause length</label>
@@ -470,7 +470,7 @@ function openSheet(existing){
   vvAdjust();
   setTimeout(()=>$('txt').focus(), 60);
 }
-function closeSheet(){ try{ if(listening&&rec) rec.stop(); }catch(e){} micHint(''); $('sheet').classList.add('hidden'); $('scrim').classList.add('hidden'); $('sheet').style.bottom='0'; $('txt').blur(); state.editing=null; state.draft=null; }
+function closeSheet(){ $('sheet').classList.add('hidden'); $('scrim').classList.add('hidden'); $('sheet').style.bottom='0'; $('txt').blur(); state.editing=null; state.draft=null; }
 function updateDurLabel(){
   const d=state.draft; const a=autoDur($('txt').value);
   $('dVal').textContent = d.dur ? (d.dur.toFixed(1)+'s') : ('Auto '+a.toFixed(1)+'s');
@@ -525,30 +525,6 @@ function installTip(){
   try{ if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){}
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
 })();
-
-/* ---------- dictation ---------- */
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec=null, listening=false;
-function setMic(){ $('bMic').classList.toggle('on',listening); $('bMic').textContent=listening?'■ Stop':'🎤 Dictate'; }
-function micHint(msg){ $('micHint').textContent=msg||''; }
-$('bMic').onclick=()=>{
-  if(listening){ try{rec.stop();}catch(e){} return; }
-  if(!SR){ micHint('Dictation is not available here. Tap the microphone on your keyboard instead.'); return; }
-  micHint('');
-  try{
-    rec=new SR(); rec.lang='en-US'; rec.interimResults=true; rec.continuous=false;
-    const base=$('txt').value;
-    rec.onresult=(e)=>{
-      let fin='', interim='';
-      for(const r of e.results){ if(r.isFinal) fin+=r[0].transcript; else interim+=r[0].transcript; }
-      const sep = base && !/\s$/.test(base) ? ' ' : '';
-      $('txt').value=(base+sep+fin+interim).slice(0,400); updateDurLabel();
-    };
-    rec.onerror=(e)=>{ listening=false; setMic(); micHint(e.error==='no-speech'?'Did not hear anything. Try again.':'Dictation is blocked here. Tap the microphone on your keyboard instead.'); };
-    rec.onend=()=>{ listening=false; setMic(); };
-    rec.start(); listening=true; setMic();
-  }catch(e){ listening=false; setMic(); micHint('Dictation is not available here. Tap the microphone on your keyboard instead.'); }
-};
 
 /* ---------- export ---------- */
 let wakeLock=null;
